@@ -91,7 +91,17 @@ class GroundingDINOSegmenter:
         print("  加载 Grounding DINO...")
         try:
             from groundingdino.util.inference import load_model as load_gdino
+            import groundingdino
+
+            # 获取配置文件路径
+            config_path = os.path.join(
+                os.path.dirname(groundingdino.__file__),
+                "config",
+                "GroundingDINO_SwinT_OGC.py"
+            )
+
             self._grounding_dino = load_gdino(
+                config_path,
                 self.gdino_checkpoint,
                 device=self.device
             )
@@ -152,12 +162,20 @@ class GroundingDINOSegmenter:
         else:
             image_rgb = image
 
+        # 转换为 tensor (CHW 格式, [0, 1] 范围)
+        import torch
+        if isinstance(image_rgb, np.ndarray):
+            # HWC -> CHW, 归一化到 [0, 1]
+            image_tensor = torch.from_numpy(image_rgb).permute(2, 0, 1).float() / 255.0
+        else:
+            image_tensor = image_rgb
+
         print(f"  Grounding DINO 检测: '{text_prompt}'")
 
         # 运行 Grounding DINO
         boxes, logits, phrases = gdino_predict(
             model=self._grounding_dino,
-            image=image_rgb,
+            image=image_tensor,
             caption=text_prompt,
             box_threshold=box_threshold,
             text_threshold=text_threshold
@@ -202,10 +220,8 @@ class GroundingDINOSegmenter:
 
         # 确保图像是 BGR (MobileSAM 期望)
         if len(image.shape) == 3 and image.shape[2] == 3:
-            if image_rgb := image:
-                image_bgr = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
-            else:
-                image_bgr = image
+            # 假设输入是 RGB，转换为 BGR
+            image_bgr = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
         else:
             image_bgr = image
 
@@ -277,7 +293,12 @@ class GroundingDINOSegmenter:
             return []
 
         # 转换归一化框到像素坐标
-        boxes_pixel = boxes * np.array([w, h, w, h])
+        import torch
+        if isinstance(boxes, torch.Tensor):
+            boxes_np = boxes.cpu().numpy()
+        else:
+            boxes_np = boxes
+        boxes_pixel = boxes_np * np.array([w, h, w, h])
 
         # 过滤小框
         filtered_indices = []

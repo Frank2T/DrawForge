@@ -156,19 +156,10 @@ def visualize_detections(
 
     # 标注图像
     box_annotator = sv.BoxAnnotator()
-    label_annotator = sv.LabelAnnotator()
 
     annotated_image = box_annotator.annotate(
         scene=image.copy(),
         detections=detections
-    )
-
-    # 添加标签
-    text_labels = [f"{label}: {score:.2f}" for label, score in zip(labels, scores)]
-    annotated_image = label_annotator.annotate(
-        scene=annotated_image,
-        detections=detections,
-        labels=text_labels
     )
 
     # 保存
