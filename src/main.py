@@ -17,9 +17,17 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例:
-  python -m src.main --image input.png
-  python -m src.main --image input.jpg --output diagram.drawio
-  python -m src.main --image input.png --config configs/config.json
+  # 使用 Grounding DINO（推荐）
+  python -m src.main --image input.png --segmenter grounding_dino
+
+  # 使用旧版 SAM3
+  python -m src.main --image input.png --segmenter sam3
+
+  # 自定义文本提示
+  python -m src.main --image circuit.png --text-prompt "resistor . capacitor . transistor"
+
+  # 其他选项
+  python -m src.main --image input.jpg --output diagram.drawio --device cpu
         """
     )
 
@@ -46,6 +54,18 @@ def main():
     )
 
     parser.add_argument(
+        "--segmenter",
+        choices=["grounding_dino", "sam3"],
+        default="grounding_dino",
+        help="分割器类型（默认: grounding_dino）"
+    )
+
+    parser.add_argument(
+        "--text-prompt", "-t",
+        help="文本提示（仅对 grounding_dino 有效）"
+    )
+
+    parser.add_argument(
         "--no-image-bed",
         action="store_true",
         help="禁用图床上传，使用 base64 编码"
@@ -59,10 +79,17 @@ def main():
     # 覆盖配置
     if args.device:
         config.sam3.device = args.device
+        config.grounding_dino.device = args.device
+        config.mobile_sam.device = args.device
 
     # 创建流水线
     use_image_bed = not args.no_image_bed
-    pipeline = DrawForgePipeline(config, use_image_bed=use_image_bed)
+    pipeline = DrawForgePipeline(
+        config,
+        use_image_bed=use_image_bed,
+        segmenter_type=args.segmenter,
+        text_prompt=args.text_prompt
+    )
 
     # 处理图像
     try:

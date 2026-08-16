@@ -3,8 +3,16 @@ numpy>=1.24.0
 opencv-python>=4.8.0
 Pillow>=10.0.0
 
+# PyTorch (GPU)
+torch>=2.0.0
+torchvision>=0.15.0
+
 # ONNX Runtime
 onnxruntime-gpu>=1.18.0
+
+# Grounding DINO
+groundingdino-py>=0.4.0
+supervision>=0.16.0
 
 # OpenAI API
 openai>=1.0.0

@@ -17,11 +17,29 @@ class OpenAIConfig(BaseModel):
 
 
 class SAM3Config(BaseModel):
-    """SAM3 模型配置"""
+    """SAM3 模型配置（旧版 ONNX）"""
     vision_encoder: str = "models/vision_encoder_q4f16.onnx"
     mask_decoder: str = "models/prompt_encoder_mask_decoder_q4f16.onnx"
     input_size: int = 1008
     device: str = "cuda"
+
+
+class GroundingDINOConfig(BaseModel):
+    """Grounding DINO 配置"""
+    model_checkpoint: str = "models/groundingdino_swint_ogc.pth"
+    text_prompt: str = "rectangle . triangle . diamond . arrow . box . shape"
+    box_threshold: float = 0.30
+    text_threshold: float = 0.25
+    device: str = "cuda"
+    gpu_mem_limit: int = 3 * 1024 * 1024 * 1024  # 3GB显存限制
+
+
+class MobileSAMConfig(BaseModel):
+    """MobileSAM 配置"""
+    model_path: str = "models/mobile_sam.pt"
+    input_size: int = 1024
+    device: str = "cuda"
+    gpu_mem_limit: int = 3 * 1024 * 1024 * 1024  # 3GB显存限制
 
 
 class OutputConfig(BaseModel):
@@ -34,6 +52,8 @@ class AppConfig(BaseModel):
     """应用配置"""
     openai: OpenAIConfig = OpenAIConfig()
     sam3: SAM3Config = SAM3Config()
+    grounding_dino: GroundingDINOConfig = GroundingDINOConfig()
+    mobile_sam: MobileSAMConfig = MobileSAMConfig()
     output: OutputConfig = OutputConfig()
 
 

@@ -1,6 +1,6 @@
 """
 主处理流水线
-SAM3 分割 → GPT Vision 理解 → DrawIO 生成
+Grounding DINO + MobileSAM 分割 → GPT Vision 理解 → DrawIO 生成
 支持图床上传优化 API 调用
 """
 
@@ -11,7 +11,6 @@ from PIL import Image
 import numpy as np
 
 from .config import load_config, AppConfig
-from .sam3_segmenter import SAM3Segmenter
 from .gpt_vision import GPTVisionAnalyzer
 from .drawio_generator import DrawIOGenerator
 from .image_bed import upload_image
@@ -20,22 +19,52 @@ from .image_bed import upload_image
 class DrawForgePipeline:
     """DrawForge 处理流水线"""
 
-    def __init__(self, config: Optional[AppConfig] = None, use_image_bed: bool = True):
+    def __init__(
+        self,
+        config: Optional[AppConfig] = None,
+        use_image_bed: bool = True,
+        segmenter_type: str = "grounding_dino",
+        text_prompt: Optional[str] = None
+    ):
+        """
+        初始化流水线
+
+        Args:
+            config: 配置对象
+            use_image_bed: 是否使用图床
+            segmenter_type: 分割器类型 ('sam3' 或 'grounding_dino')
+            text_prompt: 文本提示（仅对 grounding_dino 有效）
+        """
         self.config = config or load_config()
         self.use_image_bed = use_image_bed
+        self.segmenter_type = segmenter_type
+        self.text_prompt = text_prompt
         self._segmenter = None
         self._analyzer = None
 
     @property
-    def segmenter(self) -> SAM3Segmenter:
-        """懒加载 SAM3 分割器"""
+    def segmenter(self):
+        """懒加载分割器"""
         if self._segmenter is None:
-            self._segmenter = SAM3Segmenter(
-                vision_encoder_path=self.config.sam3.vision_encoder,
-                mask_decoder_path=self.config.sam3.mask_decoder,
-                device=self.config.sam3.device,
-                input_size=self.config.sam3.input_size
-            )
+            if self.segmenter_type == "grounding_dino":
+                # 使用 Grounding DINO + MobileSAM
+                from .grounding_dino_sam import GroundingDINOSegmenter
+                self._segmenter = GroundingDINOSegmenter(
+                    grounding_dino_checkpoint=self.config.grounding_dino.model_checkpoint,
+                    mobile_sam_checkpoint=self.config.mobile_sam.model_path,
+                    device=self.config.grounding_dino.device,
+                    gpu_mem_limit=self.config.grounding_dino.gpu_mem_limit,
+                    input_size=self.config.mobile_sam.input_size
+                )
+            else:
+                # 使用旧版 SAM3 (ONNX)
+                from .sam3_segmenter import SAM3Segmenter
+                self._segmenter = SAM3Segmenter(
+                    vision_encoder_path=self.config.sam3.vision_encoder,
+                    mask_decoder_path=self.config.sam3.mask_decoder,
+                    device=self.config.sam3.device,
+                    input_size=self.config.sam3.input_size
+                )
         return self._segmenter
 
     @property
@@ -100,18 +129,31 @@ class DrawForgePipeline:
             bed_time = time.time() - bed_start
             print(f"  ✓ 耗时: {bed_time:.2f}s")
 
-        # 3. SAM3 分割 (边缘检测 + 框提示)
-        print(f"\n[3/5] SAM3 图像分割...")
+        # 3. 图像分割
+        print(f"\n[3/5] 图像分割 ({self.segmenter_type})...")
         seg_start = time.time()
         try:
-            elements = self.segmenter.extract_elements(
-                image,
-                use_edge_detection=True,
-                min_area=100,
-                max_boxes=50
-            )
+            if self.segmenter_type == "grounding_dino":
+                # 使用 Grounding DINO + MobileSAM
+                text_prompt = self.text_prompt or self.segmenter.optimize_prompt_for_circuit()
+                elements = self.segmenter.extract_elements(
+                    image,
+                    text_prompt=text_prompt,
+                    box_threshold=self.config.grounding_dino.box_threshold,
+                    text_threshold=self.config.grounding_dino.text_threshold,
+                    min_area=100,
+                    max_boxes=50
+                )
+            else:
+                # 使用旧版 SAM3 (边缘检测 + 框提示)
+                elements = self.segmenter.extract_elements(
+                    image,
+                    use_edge_detection=True,
+                    min_area=100,
+                    max_boxes=50
+                )
         except Exception as e:
-            print(f"  ⚠ SAM3 分割出错: {e}")
+            print(f"  ⚠ 分割出错: {e}")
             import traceback
             traceback.print_exc()
             elements = []
