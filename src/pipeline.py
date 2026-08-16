@@ -78,10 +78,14 @@ class DrawForgePipeline:
         image = np.array(Image.open(image_path).convert('RGB'))
         print(f"  ✓ 尺寸: {image.shape[1]}x{image.shape[0]}")
 
-        # 2. SAM3 分割
+        # 2. SAM3 分割 (可选，用于提取特定区域)
         print(f"\n[2/4] SAM3 图像分割...")
         seg_start = time.time()
-        elements = self.segmenter.extract_elements(image)
+        try:
+            elements = self.segmenter.extract_elements(image)
+        except Exception as e:
+            print(f"  ⚠ SAM3 分割跳过: {e}")
+            elements = []
         seg_time = time.time() - seg_start
         print(f"  ✓ 检测到 {len(elements)} 个元素")
         print(f"  ✓ 耗时: {seg_time:.2f}s")

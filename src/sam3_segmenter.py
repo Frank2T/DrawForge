@@ -138,16 +138,17 @@ class SAM3Segmenter:
                     if mask.any():
                         # 计算边界框
                         coords = np.where(mask)
-                        y_min, y_max = coords[0].min(), coords[0].max()
-                        x_min, x_max = coords[1].min(), coords[1].max()
+                        if len(coords) == 2 and len(coords[0]) > 0 and len(coords[1]) > 0:
+                            y_min, y_max = coords[0].min(), coords[0].max()
+                            x_min, x_max = coords[1].min(), coords[1].max()
 
-                        # 过滤太小的区域
-                        if (y_max - y_min) > 10 and (x_max - x_min) > 10:
-                            elements.append({
-                                'bbox': [int(x_min), int(y_min), int(x_max), int(y_max)],
-                                'mask': mask,
-                                'center': (int((x_min + x_max) / 2), int((y_min + y_max) / 2))
-                            })
+                            # 过滤太小的区域
+                            if (y_max - y_min) > 10 and (x_max - x_min) > 10:
+                                elements.append({
+                                    'bbox': [int(x_min), int(y_min), int(x_max), int(y_max)],
+                                    'mask': mask,
+                                    'center': (int((x_min + x_max) / 2), int((y_min + y_max) / 2))
+                                })
 
         # 去重（基于 IoU）
         elements = self._deduplicate_elements(elements)

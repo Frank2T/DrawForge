@@ -7,7 +7,7 @@ import base64
 import json
 from pathlib import Path
 from typing import Dict, List, Optional
-from openai import OpenAI
+import httpx
 
 
 class GPTVisionAnalyzer:
@@ -20,34 +20,53 @@ class GPTVisionAnalyzer:
         model: str = "gpt-5.6-luna",
         max_tokens: int = 4096
     ):
-        self.client = OpenAI(
+        import os
+
+        # 使用系统代理
+        proxy = os.environ.get('HTTPS_PROXY') or os.environ.get('HTTP_PROXY')
+        self.client = httpx.Client(
             base_url=api_base,
-            api_key=api_key
+            headers={
+                'Authorization': f'Bearer {api_key}',
+                'Content-Type': 'application/json'
+            },
+            proxy=proxy,
+            verify=False,
+            timeout=120.0
         )
         self.model = model
         self.max_tokens = max_tokens
 
-    def encode_image(self, image_path: str) -> str:
-        """将图像编码为 base64"""
-        with open(image_path, "rb") as f:
-            return base64.b64encode(f.read()).decode("utf-8")
+    def encode_image(self, image_path: str, max_size: int = 800) -> str:
+        """将图像编码为 base64（自动压缩）"""
+        from PIL import Image
+        import io
+
+        img = Image.open(image_path)
+        img.thumbnail((max_size, max_size))
+        buf = io.BytesIO()
+        img.save(buf, format='JPEG', quality=85)
+        return base64.b64encode(buf.getvalue()).decode("utf-8")
 
     def analyze_image(
         self,
         image_path: str,
-        elements: List[Dict]
+        elements: List[Dict],
+        image_url: str = None
     ) -> Dict:
         """分析图像并生成结构化描述"""
-        # 编码图像
-        base64_image = self.encode_image(image_path)
-        ext = Path(image_path).suffix.lower()
-        mime_type = {
-            ".png": "image/png",
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".gif": "image/gif",
-            ".webp": "image/webp"
-        }.get(ext, "image/png")
+        # 使用图床URL或本地base64
+        if image_url:
+            image_content = {
+                "type": "image_url",
+                "image_url": {"url": image_url}
+            }
+        else:
+            base64_image = self.encode_image(image_path)
+            image_content = {
+                "type": "image_url",
+                "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"}
+            }
 
         # 构建元素描述
         elements_desc = ""
@@ -102,18 +121,13 @@ class GPTVisionAnalyzer:
 5. 颜色使用十六进制格式"""
 
         # 调用 API
-        response = self.client.chat.completions.create(
-            model=self.model,
-            messages=[
+        data = {
+            "model": self.model,
+            "messages": [
                 {
                     "role": "user",
                     "content": [
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": f"data:{mime_type};base64,{base64_image}"
-                            }
-                        },
+                        image_content,
                         {
                             "type": "text",
                             "text": prompt
@@ -121,12 +135,17 @@ class GPTVisionAnalyzer:
                     ]
                 }
             ],
-            max_tokens=self.max_tokens,
-            response_format={"type": "json_object"}
-        )
+            "max_tokens": self.max_tokens,
+            "response_format": {"type": "json_object"}
+        }
+
+        response = self.client.post("/v1/chat/completions", json=data)
+        response.raise_for_status()
 
         # 解析响应
-        content = response.choices[0].message.content
+        result = response.json()
+        content = result['choices'][0]['message']['content']
+
         try:
             analysis = json.loads(content)
         except json.JSONDecodeError:

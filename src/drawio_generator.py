@@ -106,7 +106,7 @@ class DrawIOGenerator:
                     y=str(elem.get('y', 0)),
                     width=str(elem.get('width', 100)),
                     height=str(elem.get('height', 40)),
-                    as="geometry"
+                    **{"as": "geometry"}
                 )
             elif elem_type == 'arrow':
                 # 箭头元素
@@ -149,7 +149,7 @@ class DrawIOGenerator:
                     y=str(elem.get('y', 0)),
                     width=str(elem.get('width', 100)),
                     height=str(elem.get('height', 60)),
-                    as="geometry"
+                    **{"as": "geometry"}
                 )
 
             # 存储元素映射
@@ -180,7 +180,7 @@ class DrawIOGenerator:
                             target=target_cell['cell_id'],
                             parent="1"
                         )
-                        etree.SubElement(edge, "mxGeometry", relative="1", as="geometry")
+                        etree.SubElement(edge, "mxGeometry", relative="1", **{"as": "geometry"})
 
         # 转换为字符串
         xml_string = etree.tostring(
