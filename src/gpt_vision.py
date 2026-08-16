@@ -68,19 +68,10 @@ class GPTVisionAnalyzer:
                 "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"}
             }
 
-        # 构建元素描述
-        elements_desc = ""
-        for i, elem in enumerate(elements):
-            bbox = elem['bbox']
-            elements_desc += f"元素 {i+1}: 位置 [{bbox[0]}, {bbox[1]}, {bbox[2]}, {bbox[3]}]\n"
-
         # 构建 prompt
         prompt = f"""请分析这张图片并生成 DrawIO 图表的结构化描述。
 
-图片中检测到 {len(elements)} 个元素：
-{elements_desc}
-
-请输出 JSON 格式的描述，包含以下信息：
+请识别图中的所有图表元素（包括形状、线条、文字、箭头等），输出 JSON 格式的描述，包含以下信息：
 
 {{
   "title": "图表标题（如果有的话）",

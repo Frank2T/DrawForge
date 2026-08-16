@@ -100,24 +100,37 @@ class DrawForgePipeline:
             bed_time = time.time() - bed_start
             print(f"  ✓ 耗时: {bed_time:.2f}s")
 
-        # 3. SAM3 分割 (可选，用于提取特定区域)
+        # 3. SAM3 分割 (边缘检测 + 框提示)
         print(f"\n[3/5] SAM3 图像分割...")
         seg_start = time.time()
         try:
-            elements = self.segmenter.extract_elements(image)
+            elements = self.segmenter.extract_elements(
+                image,
+                use_edge_detection=True,
+                min_area=100,
+                max_boxes=50
+            )
         except Exception as e:
-            print(f"  ⚠ SAM3 分割跳过: {e}")
+            print(f"  ⚠ SAM3 分割出错: {e}")
+            import traceback
+            traceback.print_exc()
             elements = []
         seg_time = time.time() - seg_start
         print(f"  ✓ 检测到 {len(elements)} 个元素")
+        if elements:
+            print(f"  ✓ 元素尺寸范围: {min(e['bbox'][2] for e in elements)}x{min(e['bbox'][3] for e in elements)} - {max(e['bbox'][2] for e in elements)}x{max(e['bbox'][3] for e in elements)}")
         print(f"  ✓ 耗时: {seg_time:.2f}s")
 
         # 4. GPT Vision 分析
         print(f"\n[4/5] GPT Vision 图像分析...")
         vis_start = time.time()
+        # SAM3 提供的空间提示，但不作为限制
+        # 让 GPT Vision 自由分析整张图像，SAM3 结果作为参考
         analysis = self.analyzer.analyze_image(str(image_path), elements, image_url=image_url)
         vis_time = time.time() - vis_start
         print(f"  ✓ 识别 {len(analysis.get('elements', []))} 个图表元素")
+        if elements:
+            print(f"  ✓ SAM3 提供了 {len(elements)} 个空间参考点")
         print(f"  ✓ 耗时: {vis_time:.2f}s")
 
         # 5. 生成 DrawIO
