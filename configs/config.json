@@ -1,0 +1,18 @@
+{
+  "openai": {
+    "api_base": "https://api.bytecatcode.org",
+    "api_key": "sk-jbNAL675qV8xXMZXEF6SUTkeoAy6lwpbNonjrqiBYQPtgP7l",
+    "model": "gpt-5.6-luna",
+    "max_tokens": 4096
+  },
+  "sam3": {
+    "vision_encoder": "models/vision_encoder_q4f16.onnx",
+    "mask_decoder": "models/prompt_encoder_mask_decoder_q4f16.onnx",
+    "input_size": 1008,
+    "device": "cuda"
+  },
+  "output": {
+    "format": "drawio",
+    "pretty_print": true
+  }
+}

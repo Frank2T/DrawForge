@@ -27,8 +27,8 @@ eggs/
 Thumbs.db
 
 # Models (large files)
-models/*.onnx
-models/*.onnx_data
+models/*
+!models/config.example.json
 
 # Temp files
 temp/
