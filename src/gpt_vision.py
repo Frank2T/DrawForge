@@ -1,0 +1,160 @@
+"""
+GPT Vision 图像理解模块
+使用 OpenAI API 进行图像分析
+"""
+
+import base64
+import json
+from pathlib import Path
+from typing import Dict, List, Optional
+from openai import OpenAI
+
+
+class GPTVisionAnalyzer:
+    """GPT Vision 分析器 - 理解图像内容并生成结构化描述"""
+
+    def __init__(
+        self,
+        api_base: str,
+        api_key: str,
+        model: str = "gpt-5.6-luna",
+        max_tokens: int = 4096
+    ):
+        self.client = OpenAI(
+            base_url=api_base,
+            api_key=api_key
+        )
+        self.model = model
+        self.max_tokens = max_tokens
+
+    def encode_image(self, image_path: str) -> str:
+        """将图像编码为 base64"""
+        with open(image_path, "rb") as f:
+            return base64.b64encode(f.read()).decode("utf-8")
+
+    def analyze_image(
+        self,
+        image_path: str,
+        elements: List[Dict]
+    ) -> Dict:
+        """分析图像并生成结构化描述"""
+        # 编码图像
+        base64_image = self.encode_image(image_path)
+        ext = Path(image_path).suffix.lower()
+        mime_type = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".gif": "image/gif",
+            ".webp": "image/webp"
+        }.get(ext, "image/png")
+
+        # 构建元素描述
+        elements_desc = ""
+        for i, elem in enumerate(elements):
+            bbox = elem['bbox']
+            elements_desc += f"元素 {i+1}: 位置 [{bbox[0]}, {bbox[1]}, {bbox[2]}, {bbox[3]}]\n"
+
+        # 构建 prompt
+        prompt = f"""请分析这张图片并生成 DrawIO 图表的结构化描述。
+
+图片中检测到 {len(elements)} 个元素：
+{elements_desc}
+
+请输出 JSON 格式的描述，包含以下信息：
+
+{{
+  "title": "图表标题（如果有的话）",
+  "elements": [
+    {{
+      "id": "element_1",
+      "type": "rectangle|ellipse|diamond|arrow|text|line|group",
+      "bbox": [x, y, width, height],
+      "style": {{
+        "fill_color": "#颜色",
+        "stroke_color": "#颜色",
+        "font_color": "#颜色",
+        "font_size": 字号,
+        "text": "文本内容",
+        "line_width": 线宽
+      }},
+      "connections": [
+        {{
+          "target_id": "目标元素ID",
+          "type": "straight|curved",
+          "label": "连接标签"
+        }}
+      ]
+    }}
+  ],
+  "layout": {{
+    "width": 画布宽度,
+    "height": 画布高度,
+    "background": "#背景色"
+  }}
+}}
+
+要求：
+1. 尽可能精确地识别每个元素的位置、大小、颜色和文本
+2. 识别元素之间的连接关系（箭头、线条）
+3. 保持原始布局比例
+4. 如果有文字，精确提取文本内容
+5. 颜色使用十六进制格式"""
+
+        # 调用 API
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": f"data:{mime_type};base64,{base64_image}"
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "text": prompt
+                        }
+                    ]
+                }
+            ],
+            max_tokens=self.max_tokens,
+            response_format={"type": "json_object"}
+        )
+
+        # 解析响应
+        content = response.choices[0].message.content
+        try:
+            analysis = json.loads(content)
+        except json.JSONDecodeError:
+            # 尝试提取 JSON 部分
+            import re
+            json_match = re.search(r'\{[\s\S]*\}', content)
+            if json_match:
+                analysis = json.loads(json_match.group())
+            else:
+                raise ValueError(f"无法解析 API 响应: {content}")
+
+        return analysis
+
+    def generate_drawio_elements(self, analysis: Dict) -> List[Dict]:
+        """从分析结果生成 DrawIO 元素"""
+        drawio_elements = []
+
+        for elem in analysis.get('elements', []):
+            drawio_elem = {
+                'id': elem.get('id', f"elem_{len(drawio_elements)}"),
+                'type': elem.get('type', 'rectangle'),
+                'x': elem['bbox'][0],
+                'y': elem['bbox'][1],
+                'width': elem['bbox'][2],
+                'height': elem['bbox'][3],
+                'style': elem.get('style', {}),
+                'connections': elem.get('connections', [])
+            }
+            drawio_elements.append(drawio_elem)
+
+        return drawio_elements
