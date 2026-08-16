@@ -45,6 +45,12 @@ def main():
         help="计算设备（默认: cuda）"
     )
 
+    parser.add_argument(
+        "--no-image-bed",
+        action="store_true",
+        help="禁用图床上传，使用 base64 编码"
+    )
+
     args = parser.parse_args()
 
     # 加载配置
@@ -55,7 +61,8 @@ def main():
         config.sam3.device = args.device
 
     # 创建流水线
-    pipeline = DrawForgePipeline(config)
+    use_image_bed = not args.no_image_bed
+    pipeline = DrawForgePipeline(config, use_image_bed=use_image_bed)
 
     # 处理图像
     try:

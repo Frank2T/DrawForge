@@ -1,6 +1,7 @@
 """
 主处理流水线
 SAM3 分割 → GPT Vision 理解 → DrawIO 生成
+支持图床上传优化 API 调用
 """
 
 import time
@@ -13,13 +14,15 @@ from .config import load_config, AppConfig
 from .sam3_segmenter import SAM3Segmenter
 from .gpt_vision import GPTVisionAnalyzer
 from .drawio_generator import DrawIOGenerator
+from .image_bed import upload_image
 
 
 class DrawForgePipeline:
     """DrawForge 处理流水线"""
 
-    def __init__(self, config: Optional[AppConfig] = None):
+    def __init__(self, config: Optional[AppConfig] = None, use_image_bed: bool = True):
         self.config = config or load_config()
+        self.use_image_bed = use_image_bed
         self._segmenter = None
         self._analyzer = None
 
@@ -74,12 +77,31 @@ class DrawForgePipeline:
         print(f"{'='*60}\n")
 
         # 1. 读取图像
-        print(f"[1/4] 读取图像: {image_path}")
+        print(f"[1/5] 读取图像: {image_path}")
         image = np.array(Image.open(image_path).convert('RGB'))
         print(f"  ✓ 尺寸: {image.shape[1]}x{image.shape[0]}")
 
-        # 2. SAM3 分割 (可选，用于提取特定区域)
-        print(f"\n[2/4] SAM3 图像分割...")
+        # 2. 上传图床（可选，提高 API 效率）
+        image_url = None
+        bed_time = 0
+        if self.use_image_bed:
+            print(f"\n[2/5] 上传图床...")
+            bed_start = time.time()
+            try:
+                bed_result = upload_image(str(image_path), use_temp=True)
+                if bed_result['success']:
+                    image_url = bed_result['cdn_url']
+                    print(f"  ✓ 上传成功: {bed_result['github_path']}")
+                    print(f"  ✓ CDN URL: {image_url}")
+                else:
+                    print(f"  ⚠ 上传失败，使用 base64: {bed_result.get('error')}")
+            except Exception as e:
+                print(f"  ⚠ 图床上传跳过: {e}")
+            bed_time = time.time() - bed_start
+            print(f"  ✓ 耗时: {bed_time:.2f}s")
+
+        # 3. SAM3 分割 (可选，用于提取特定区域)
+        print(f"\n[3/5] SAM3 图像分割...")
         seg_start = time.time()
         try:
             elements = self.segmenter.extract_elements(image)
@@ -90,16 +112,16 @@ class DrawForgePipeline:
         print(f"  ✓ 检测到 {len(elements)} 个元素")
         print(f"  ✓ 耗时: {seg_time:.2f}s")
 
-        # 3. GPT Vision 分析
-        print(f"\n[3/4] GPT Vision 图像分析...")
+        # 4. GPT Vision 分析
+        print(f"\n[4/5] GPT Vision 图像分析...")
         vis_start = time.time()
-        analysis = self.analyzer.analyze_image(str(image_path), elements)
+        analysis = self.analyzer.analyze_image(str(image_path), elements, image_url=image_url)
         vis_time = time.time() - vis_start
         print(f"  ✓ 识别 {len(analysis.get('elements', []))} 个图表元素")
         print(f"  ✓ 耗时: {vis_time:.2f}s")
 
-        # 4. 生成 DrawIO
-        print(f"\n[4/4] 生成 DrawIO XML...")
+        # 5. 生成 DrawIO
+        print(f"\n[5/5] 生成 DrawIO XML...")
         gen_start = time.time()
         drawio_elements = self.analyzer.generate_drawio_elements(analysis)
 
@@ -124,6 +146,7 @@ class DrawForgePipeline:
         print(f"\n{'='*60}")
         print("✓ 处理完成!")
         print(f"{'='*60}")
+        print(f"  图床上传:   {bed_time:.2f}s")
         print(f"  SAM3 分割:  {seg_time:.2f}s")
         print(f"  GPT Vision: {vis_time:.2f}s")
         print(f"  XML 生成:   {gen_time:.2f}s")
